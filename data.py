@@ -35,7 +35,7 @@ def _make_loader(
 
 
 def prepare_dataloaders(cfg: TrainConfig) -> DataBundle:
-  """Load, split, standardize, and wrap the breast cancer dataset."""
+  """Load, split, standardize, and wrap the dataset."""
   dataset = load_breast_cancer()
   x = dataset.data.astype(np.float32)
   y = dataset.target.astype(np.float32)

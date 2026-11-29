@@ -12,6 +12,7 @@ from model import TabularMLP
 def evaluate_checkpoint(
     cfg: TrainConfig,
     checkpoint_path: Path | None = None,
+    threshold: float = 0.2
 ) -> dict[str, float]:
   """Load saved model weights and evaluate once on the held-out test set."""
   device = torch.device(cfg.device)
@@ -23,6 +24,7 @@ def evaluate_checkpoint(
       hidden_dim=cfg.hidden_dim,
       output_features=cfg.output_features,
       dropout=cfg.dropout,
+      activation=cfg.activation
   ).to(device)
 
   ckpt = (
@@ -57,7 +59,7 @@ def evaluate_checkpoint(
   test_loss = total_loss / len(bundle.test_loader.dataset)
   y_prob = np.vstack(all_probs).ravel()
   y_true = np.vstack(all_targets).ravel()
-  y_pred = (y_prob >= 0.5).astype(int)
+  y_pred = (y_prob >= threshold).astype(int)
 
   acc = float(accuracy_score(y_true, y_pred))
   auc = float(roc_auc_score(y_true, y_prob))
@@ -77,4 +79,5 @@ def evaluate_checkpoint(
 
 
 if __name__ == "__main__":
-  evaluate_checkpoint(TrainConfig())
+  #evaluate_checkpoint(TrainConfig())
+  evaluate_checkpoint(TrainConfig(run_name="gelu_run", activation="gelu"))

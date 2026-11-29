@@ -34,16 +34,19 @@ def evaluate_loader(
       xb = xb.to(device)
       yb = yb.to(device)
 
-      logits = model(xb)
+      logits = model(xb) # runs the input featues through the MLP
       loss = criterion(logits, yb)
-      total_loss += loss.item() * xb.size(0)
-
+      total_loss += loss.item() * xb.size(0) #xb.size(0) is the number of rows in a batch, here hepl recover the sum of losses for the rows
       # convert raw logits to probabilities for ROC-AUC
       probs= torch.sigmoid(logits).cpu().numpy()
       all_probs.append(probs)
       all_targets.append(yb.cpu().numpy())
+  
+  
+      print(f"xb: {xb.shape} | yb: {yb.shape} | logits: {logits.shape} | probs:{probs.shape}")
 
-    avg_loss = total_loss / len(loader.dataset)
+
+    avg_loss = total_loss / len(loader.dataset) 
     y_prob = np.vstack(all_probs).ravel()
     y_true = np.vstack(all_targets).ravel()
     auc = roc_auc_score(y_true, y_prob)
@@ -67,6 +70,7 @@ def train(cfg: TrainConfig) -> None:
         hidden_dim=cfg.hidden_dim,
         output_features=cfg.output_features,
         dropout=cfg.dropout,
+        activation=cfg.activation
     ).to(device)
 
     criterion = nn.BCEWithLogitsLoss()
@@ -119,8 +123,9 @@ def train(cfg: TrainConfig) -> None:
           f"Val ROC-AUC: {val_auc:.4f}"
       )
 
-    print(f"Done. Best Val Loss: {best_val_loss:.4f} | Saved to: {best_path}")
+    print(f"Best Val Loss: {best_val_loss:.4f} | Saved to: {best_path}")
 
 
 if __name__ == "__main__":
-  train(TrainConfig())
+  train(TrainConfig(activation="Gelu", run_name="gelu_run"))
+  
