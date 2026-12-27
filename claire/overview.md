@@ -186,4 +186,115 @@ Treat the task adapters as **alternatives** unless a runtime explicitly document
 
 A normal generative response produces tokens one after another. Typed-decisions instead uses a **single prefill pass** and reads the logits associated with 52 single-token option IDs, `A-Z` and `a-z`, with 32 options advised. The runtime can therefore score or select an option without generating a natural-language explanation. ([Typed-decisions overview](https://huggingface.co/sumergoconicio/Clairvoyance-e4b/blob/main/loras/typed-decisions/README.md))
 
-Its `clairvoyance_config.json` stores the option token IDs, prompt template, softcap value `30.0`, and calibrated temperatures. The v3 card reports text temperature `1.28`, vision `1.325`, and audio `0.475`. These files are part of the decision method, not random extra configuration. ([Typed v3 README](https://huggingface.co/sumergoconicio/Clairvoyance-e4b/blob/main/loras/typed
+Its `clairvoyance_config.json` stores the option token IDs, prompt template, softcap value `30.0`, and calibrated temperatures. The v3 card reports text temperature `1.28`, vision `1.325`, and audio `0.475`. These files are part of the decision method, not random extra configuration. 
+
+
+## 9. Meridian: a library map for retrieval
+
+
+| Tier | Library analogy | What it contains | Active rows |
+|---|---|---|---:|
+| Tier 0 | Library departments | 80 macro knowledge domains, plus a not-classifiable sentinel and fallback | 82 |
+| Tier 1 | General library shelves | Curated general-world, professional, creative, and everyday categories | 7,575 |
+| Tier 2 | Scholarly catalogue | OpenAlex topics, bridges, and fine-grained leaves | 29,232 |
+| Tier 3 | Empty extension shelves | Reserved IDs for custom domains or entities | 0 active, 15,535 slots |
+| **Total** | **Library map** | **Active categories, excluding reserved Tier 3 slots** | **36,889** |
+
+Meridian also ships three embedding spines for the **category labels and definitions**, plus semantic-neighbor graphs, hierarchy edges, and aliases. These are not embeddings of a user's private documents. ([Meridian v3 manifest](https://huggingface.co/datasets/sumergoconicio/meridian/blob/main/v3/manifest.json), [Meridian README](https://huggingface.co/datasets/sumergoconicio/meridian/blob/main/README.md))
+
+
+### 9.1 The library analogy, made concrete
+
+A flat vector index is like searching every book in the library at once. A Meridian-routed system would first identify likely departments and shelves, then search only the books assigned to those shelves.
+
+```mermaid
+flowchart LR
+  Q["User question"] --> R["Query router"]
+  R --> M["Meridian categories + graphs"]
+  M --> S["Selected shelves"]
+  S --> D["Documents tagged to shelves"]
+  D --> V["Dense or hybrid ranking"]
+  V --> A["Claire answer + citations"]
+```
+
+This is a **proposed RAG architecture**, not an end-to-end system already implemented by the public dataset. The public quickstart stops at category retrieval and graph traversal. ([Meridian README](https://huggingface.co/datasets/sumergoconicio/meridian/blob/main/README.md))
+
+**Illustrative example:** the labels below are examples, not verified Meridian rows.
+
+1. Question: “Which table reports herbicide-resistant weed trials in winter wheat?”
+2. The router selects likely agriculture and crop-protection categories.
+3. The system collects documents tagged to those categories.
+4. Dense or BM25 ranking orders chunks only within that candidate set.
+5. Claire answers with a citation to the correct table.
+6. Evaluation checks two things separately: did the router choose a useful shelf, and did retrieval find the right table?
+
+### 9.2 What Meridian might improve, and what must be proven
+
+Meridian **does not eliminate vector search**. Its three category-embedding files total **408,547,708 bytes**, about **408.5 MB**, before document indexes, graphs, and runtime overhead. The testable hypothesis is that routing can reduce the document search space and improve precision, not that vectors disappear. 
+
+| Potential benefit | Risk or added cost | Fair test |
+|---|---|---|
+| Search fewer document chunks | Routing and category-index overhead | Latency, RAM, and index-build time versus flat search |
+| Subject constraints may improve precision | A wrong shelf can exclude the right document | Hit@k, recall, MRR, and router accuracy |
+| Hierarchy can make routing inspectable | Taxonomy maintenance and coverage bias | Per-domain failure analysis and fallback tests |
+
+The stated limitations also matter: labels and definitions are English-primary, sources have a Global-North tilt, and named entities, brands, subnational places, and single species are intentionally excluded. Tier 3 is the intended extension point. 
+
+
+## 10. Potential contribution
+
+
+| Work package                          | Goal                                                                                      | What I could contribute                                                                                        | Role                                          |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| **Main: Meridian paper**              | Find out whether Meridian's library shelves help retrieve the right information faster or more accurately | Build the baseline and Meridian retrieval path, run the evaluation, analyze failures, and help write the paper | Main joint research contribution              |
+| **Second: LoRA data preparation**     | Turn raw examples into clean, reproducible training and validation data                                   | Build a tested CLI for cleaning, deduplication, splitting, leakage checks, token checks, and dataset manifests | Separate practical contribution               |
+| **Small first tool: release checker** | Catch inconsistent counts, IDs, hashes, schemas, and documentation                                        | Check the Meridian v3.2 manifest and one LoRA dataset manifest                                                 | A small deliverable that supports both tracks |
+
+
+### Main paper: what we could test
+
+**Research question in one sentence:** does sending a query through Meridian categories find the right document faster or more accurately than searching the entire collection?
+
+My experimental contribution could be:
+
+1. **Agree on the test set with Naveen.** Choose a small licensed document collection and questions with known-right answers.
+2. **Build the simple baseline.** Search the whole collection with one fixed chunking method and encoder.
+3. **Add the Meridian path.** Route the same query through Meridian categories, then search only the documents assigned to the selected shelves.
+4. **Compare the two paths fairly.** Use the same documents, chunks, encoder, and questions. Measure retrieval quality, routing accuracy, latency, RAM, and index-build time.
+5. **Explain the failures.** Separate cases where Meridian chose the wrong shelf from cases where the document search failed after the right shelf was chosen.
+
+For the smallest pilot, document-to-category tags can be created manually. That isolates the quality of query routing before we automate document tagging.
+
+### Second work package: what LoRA data preparation means
+
+Before LoRA training, raw examples need to become a reliable dataset. In plain English, the preparation tool would:
+
+- Remove duplicates and broken examples.
+- Split the data into training, validation, and test sets without accidental overlap.
+- Check token lengths with the correct model tokenizer.
+- Record where every example came from, its license, and every transformation applied.
+- Produce training-ready files and a manifest that another person can inspect and reproduce.
+
+```text
+Raw examples -> clean -> deduplicate -> split -> validate
+             -> training files + dataset manifest
+```
+
+The first dataset should be chosen with Naveen: typed-decisions, OCR, or examples derived from Meridian. The contribution here is the **data-preparation pipeline**, not immediately training another adapter.
+
+If Naveen wants the two tracks to connect, Meridian categories could later help select or balance LoRA training examples. That would be an additional experiment, not an assumption built into the first pipeline.
+
+### Questions to ask Naveen
+
+- What should the paper's main claim be: better accuracy, lower latency or memory use, easier knowledge organization, or a combination?
+- Which document collection and known-answer questions should we use for the first experiment?
+- Are document-to-category assignments already available, or should we create them?
+- For LoRA data preparation, which dataset should come first, and what output format do you need?
+- Can we use the Meridian v3.2 manifest as the source of truth for the first release checker?
+- How should we divide the code, experiments, writing, compute, and deadlines for the co-authored paper, and which license should the shared code use?
+
+### Definition of done
+
+- **For the paper:** a reproducible repository and evaluation showing whether and where Meridian helps, including failures and system costs, followed by joint writing.
+- **For LoRA data preparation:** one real dataset prepared end to end by the tested CLI, with a clear manifest and documented leakage checks.
+- **As a first milestone:** a small release checker that Naveen finds useful, followed by agreement on the paper experiment and the first LoRA dataset.
